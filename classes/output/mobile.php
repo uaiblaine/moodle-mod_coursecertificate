@@ -114,7 +114,7 @@ class mobile {
             'templates' => [
                 [
                     'id' => 'main',
-                    'html' => $OUTPUT->render_from_template('mod_coursecertificate/mobile_view_page', $data),
+                    'html' => $OUTPUT->render_from_template('mod_coursecertificate/mobileapp/mobile_view_page', $data),
                 ],
             ],
             'javascript' => 'this.CoreCourseProvider.checkModuleCompletion(this.courseId, this.module.completiondata);',
@@ -138,7 +138,7 @@ class mobile {
             'templates' => [
                 [
                     'id' => 'main',
-                    'html' => $OUTPUT->render_from_template('mod_coursecertificate/mobile_issue_details', (object) $args),
+                    'html' => $OUTPUT->render_from_template('mod_coursecertificate/mobileapp/mobile_issue_details', (object) $args),
                 ],
             ],
             'javascript' => '',
