@@ -12,6 +12,9 @@
 ### Changed
 - Web service classes use `core_external` instead of the deprecated `lib/externallib.php`
 - Tests: PHPUnit attributes; `course_delete_module()` replaced where 5.2+ deprecates it
+- Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
+  repository: many sites install straight from GitHub. The package for the Moodle plugins
+  directory stays English-only and is built apart.
 
 ## 5.0.12 - 2026-11-10
 ### Added
