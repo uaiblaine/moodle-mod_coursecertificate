@@ -17,9 +17,8 @@
 namespace mod_coursecertificate;
 
 use core\notification;
+use PHPUnit\Framework\Attributes\CoversFunction;
 
-#[\PHPUnit\Framework\Attributes\CoversFunction('coursecertificate_delete_instance')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('mod_coursecertificate_before_http_headers')]
 /**
  * Unit test for the lib functions.
  *
@@ -27,9 +26,9 @@ use core\notification;
  * @category    test
  * @copyright   2022 Ruslan Kabalin
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers      ::coursecertificate_delete_instance
- * @covers      ::mod_coursecertificate_before_http_headers
  */
+#[CoversFunction('coursecertificate_delete_instance')]
+#[CoversFunction('mod_coursecertificate_before_http_headers')]
 final class lib_test extends \advanced_testcase {
     /**
      * Set up
