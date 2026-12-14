@@ -3,8 +3,10 @@
 ## Unreleased
 ### Added
 - "Preview certificate" button on the activity page, for users who are shown the activity's report
-  (`mod/coursecertificate:viewreport` and a certificate capability in the course): it opens the template as a PDF with placeholder values, which
-  until now needed `tool/certificate:manage` and the template editor
+  (`mod/coursecertificate:viewreport` and a certificate capability in the course): it opens the template as a PDF
+  filled with the course's data (names, URL, the course custom fields core shows the viewer) and the viewer's own
+  (user fields, course completion date, grade), which until now needed `tool/certificate:manage` and the template
+  editor and showed only placeholders
 - Brazilian Portuguese text for the button (`lang/pt_br`, kept out of release packages)
 ### Fixed
 - The activity view in the Moodle App failed on Moodle 5.3: its intro was formatted with

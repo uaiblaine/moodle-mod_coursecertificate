@@ -35,6 +35,9 @@ use tool_certificate_generator;
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class preview_test extends advanced_testcase {
+    /** @var int|null the course custom field category of the test, once created */
+    protected ?int $coursefieldcategoryid = null;
+
     /**
      * Set up
      */
@@ -215,5 +218,117 @@ final class preview_test extends advanced_testcase {
         $data = $this->export_view_page($course, $cm);
         $this->assertTrue($data['notemplateselected']);
         $this->assertArrayNotHasKey('previewurl', $data);
+    }
+
+    /**
+     * Creates a course custom field.
+     *
+     * @param string $shortname
+     * @param int $visibility one of the course handler's VISIBLETO constants
+     */
+    protected function create_course_field(string $shortname, int $visibility): void {
+        /** @var \core_customfield_generator $generator */
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_customfield');
+        if (!$this->coursefieldcategoryid) {
+            $category = $generator->create_category(['component' => 'core_course', 'area' => 'course']);
+            $this->coursefieldcategoryid = (int) $category->get('id');
+        }
+        $generator->create_field([
+            'categoryid' => $this->coursefieldcategoryid,
+            'type' => 'text',
+            'shortname' => $shortname,
+            'configdata' => ['visibility' => $visibility, 'locked' => 0],
+        ]);
+    }
+
+    /**
+     * The preview carries the course's names, URL and custom fields, and the viewer's own completion date and grade.
+     */
+    public function test_preview_issue_carries_the_course_and_the_viewer(): void {
+        global $DB;
+        $this->create_course_field('area', \core_course\customfield\course_handler::VISIBLETOALL);
+        $course = $this->getDataGenerator()->create_course([
+            'fullname' => 'Ethics & law',
+            'shortname' => 'ETH',
+            'customfield_area' => 'Law',
+        ]);
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'teacher');
+        $other = $this->getDataGenerator()->create_and_enrol($course, 'teacher');
+        $timecompleted = make_timestamp(2026, 12, 1);
+        $DB->insert_record('course_completions', [
+            'course' => $course->id,
+            'userid' => $teacher->id,
+            'timeenrolled' => 0,
+            'timestarted' => 0,
+            'timecompleted' => $timecompleted,
+        ]);
+
+        $this->setUser($teacher);
+        $issue = helper::get_preview_issue($course);
+        $data = json_decode($issue->data, true);
+        $this->assertSame(0, $issue->id);
+        $this->assertSame((int) $teacher->id, (int) $issue->userid);
+        $this->assertSame((int) $course->id, (int) $issue->courseid);
+        $this->assertSame('Ethics & law', $data['coursefullname']);
+        $this->assertSame('ETH', $data['courseshortname']);
+        $this->assertSame(course_get_url($course)->out(), $data['courseurl']);
+        $this->assertSame('Law', $data['coursecustomfield_area']);
+        $this->assertSame(userdate($timecompleted, get_string('strftimedatefullshort')), $data['coursecompletiondate']);
+        $this->assertSame('', $data['coursegrade']);
+
+        // Control: the learner data is the viewer's, so another teacher who never completed gets none.
+        $this->setUser($other);
+        $data = json_decode(helper::get_preview_issue($course)->data, true);
+        $this->assertSame('', $data['coursecompletiondate']);
+        $this->assertSame('Ethics & law', $data['coursefullname']);
+
+        // The program element of a template prints the course's value in the preview, not the field's name.
+        \tool_certificate\customfield\issue_handler::reset_caches();
+        \tool_certificate\customfield\issue_handler::create()->create_custom_fields_if_not_exist();
+        $template = $this->get_certificate_generator()->create_template((object) ['name' => 'Preview template']);
+        $pageid = $this->get_certificate_generator()->create_page($template)->get_id();
+        $issue = helper::get_preview_issue($course);
+        foreach (['coursefullname' => 'Ethics &amp; law', 'coursecustomfield_area' => 'Law'] as $display => $expected) {
+            $element = $this->get_certificate_generator()->new_element(
+                $pageid,
+                'program',
+                (object) ['data' => json_encode(['display' => $display])]
+            );
+            $this->assertSame($expected, $element->format_preview_data($issue));
+            $this->assertNotSame($expected, $element->format_preview_data());
+        }
+    }
+
+    /**
+     * A course custom field reaches the preview only when core would show it to the viewer.
+     */
+    public function test_preview_issue_follows_custom_field_visibility(): void {
+        $this->create_course_field('forall', \core_course\customfield\course_handler::VISIBLETOALL);
+        $this->create_course_field('forteachers', \core_course\customfield\course_handler::VISIBLETOTEACHERS);
+        $this->create_course_field('fornobody', \core_course\customfield\course_handler::NOTVISIBLE);
+        $course = $this->getDataGenerator()->create_course([
+            'customfield_forall' => 'All',
+            'customfield_forteachers' => 'Teachers',
+            'customfield_fornobody' => 'Nobody',
+        ]);
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'teacher');
+        $editor = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+
+        // A non-editing teacher previews, but core shows them only the field visible to all.
+        $this->setUser($teacher);
+        $this->assertTrue(permission::can_preview(\context_module::instance(
+            $this->getDataGenerator()->create_module('coursecertificate', ['course' => $course->id])->cmid
+        )));
+        $data = json_decode(helper::get_preview_issue($course)->data, true);
+        $this->assertSame('All', $data['coursecustomfield_forall']);
+        $this->assertArrayNotHasKey('coursecustomfield_forteachers', $data);
+        $this->assertArrayNotHasKey('coursecustomfield_fornobody', $data);
+
+        // Control: an editing teacher sees the teachers' field, and the hidden one in the course's edit form.
+        $this->setUser($editor);
+        $data = json_decode(helper::get_preview_issue($course)->data, true);
+        $this->assertSame('All', $data['coursecustomfield_forall']);
+        $this->assertSame('Teachers', $data['coursecustomfield_forteachers']);
+        $this->assertSame('Nobody', $data['coursecustomfield_fornobody']);
     }
 }
