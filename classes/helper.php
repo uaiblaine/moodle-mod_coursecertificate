@@ -221,9 +221,12 @@ class helper {
         );
         $completiondate = $result ? userdate($result, get_string('strftimedatefullshort')) : '';
 
-        // Get user course grade.
+        // Get user course grade. A hidden course total (the item, or this grade, hidden now or until a date)
+        // is printed only for a learner core would show it to, as the grader report and the user report do.
         $grade = grade_get_course_grade($user->id, $course->id);
-        if ($grade && $grade->grade) {
+        $canseegrade = $grade && (!$grade->hidden
+            || has_capability('moodle/grade:viewhidden', \context_course::instance($course->id), $user));
+        if ($canseegrade && $grade->grade) {
             $gradestr = $grade->str_grade;
         }
 
@@ -251,13 +254,11 @@ class helper {
     /**
      * An issue that is never saved, for the preview of the certificate an activity issues.
      *
-     * It carries what an issue to the viewer would carry: the course's names, URL and custom fields, and
-     * the viewer's own completion date and grade (empty for a teacher with neither), so the preview shows
-     * this course and this person instead of placeholders; the user fields already read the viewer. A
-     * course custom field is carried only when core would show it to the viewer, by its visibility
-     * setting or in the course's edit form; the others keep their preview value.
-     *
-     * The viewer is the current user: core's visibility rules for course custom fields read no other.
+     * It carries what an issue to the viewer would carry, built by {@see self::get_issue_data()}: the
+     * course's names, URL and custom fields, and the viewer's own completion date and grade (empty for a
+     * teacher with neither), so the preview shows this course and this person instead of placeholders;
+     * the user fields already read the viewer. A course custom field is carried whatever its visibility,
+     * as an issued certificate prints it: the template's author chose to print it.
      *
      * @param \stdClass $course the course of the activity
      * @return \stdClass the issue to pass to {@see template::generate_pdf()} with `$preview` true
@@ -265,27 +266,12 @@ class helper {
     public static function get_preview_issue(\stdClass $course): \stdClass {
         global $USER;
 
-        $issuedata = self::get_course_data($course) + self::get_learner_data($course, $USER);
-        $handler = \core_course\customfield\course_handler::create();
-        // Core's course form shows a field to whoever may update the course and edit the field;
-        // can_edit() alone answers only for the field's lock.
-        $canupdate = has_capability('moodle/course:update', \context_course::instance($course->id));
-        foreach ($handler->get_instance_data($course->id, true) as $data) {
-            $field = $data->get_field();
-            $shown = $handler->can_view($field, (int) $course->id)
-                || ($canupdate && $handler->can_edit($field, (int) $course->id));
-            if (!$shown) {
-                continue;
-            }
-            $issuedata['coursecustomfield_' . $field->get('shortname')] = $data->export_value();
-        }
-
         return (object) [
             'id' => 0,
             'userid' => $USER->id,
             'courseid' => $course->id,
             'component' => 'mod_coursecertificate',
-            'data' => json_encode($issuedata),
+            'data' => json_encode(self::get_issue_data($course, $USER)),
         ];
     }
 }

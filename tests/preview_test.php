@@ -300,9 +300,10 @@ final class preview_test extends advanced_testcase {
     }
 
     /**
-     * A course custom field reaches the preview only when core would show it to the viewer.
+     * The preview carries every course custom field the issue carries, whatever its visibility: an issued
+     * certificate prints what the template's author chose, and the preview shows that certificate.
      */
-    public function test_preview_issue_follows_custom_field_visibility(): void {
+    public function test_preview_issue_carries_what_the_issue_carries(): void {
         $this->create_course_field('forall', \core_course\customfield\course_handler::VISIBLETOALL);
         $this->create_course_field('forteachers', \core_course\customfield\course_handler::VISIBLETOTEACHERS);
         $this->create_course_field('fornobody', \core_course\customfield\course_handler::NOTVISIBLE);
@@ -312,23 +313,10 @@ final class preview_test extends advanced_testcase {
             'customfield_fornobody' => 'Nobody',
         ]);
         $teacher = $this->getDataGenerator()->create_and_enrol($course, 'teacher');
-        $editor = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
 
-        // A non-editing teacher previews, but core shows them only the field visible to all.
         $this->setUser($teacher);
-        $this->assertTrue(permission::can_preview(\context_module::instance(
-            $this->getDataGenerator()->create_module('coursecertificate', ['course' => $course->id])->cmid
-        )));
         $data = json_decode(helper::get_preview_issue($course)->data, true);
-        $this->assertSame('All', $data['coursecustomfield_forall']);
-        $this->assertArrayNotHasKey('coursecustomfield_forteachers', $data);
-        $this->assertArrayNotHasKey('coursecustomfield_fornobody', $data);
-
-        // Control: an editing teacher sees the teachers' field, and the hidden one in the course's edit form.
-        $this->setUser($editor);
-        $data = json_decode(helper::get_preview_issue($course)->data, true);
-        $this->assertSame('All', $data['coursecustomfield_forall']);
-        $this->assertSame('Teachers', $data['coursecustomfield_forteachers']);
+        $this->assertSame(helper::get_issue_data($course, $teacher), $data);
         $this->assertSame('Nobody', $data['coursecustomfield_fornobody']);
     }
 }
