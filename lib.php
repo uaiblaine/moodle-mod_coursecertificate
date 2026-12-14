@@ -158,7 +158,7 @@ function mod_coursecertificate_tool_certificate_fields() {
     $handler = tool_certificate\customfield\issue_handler::create();
     $gradestring = get_string('gradenoun');
 
-    // TODO: the only currently supported field types are text/textarea (numeric will fallback to text).
+    // The only currently supported field types are text/textarea (numeric falls back to text).
     $handler->ensure_field_exists(
         'courseid',
         'numeric',

@@ -81,7 +81,8 @@ class restore_coursecertificate_activity_structure_step extends restore_activity
         $codefound = $DB->record_exists('tool_certificate_issues', ['code' => $data->code]);
         $templatefound = $DB->record_exists('tool_certificate_templates', ['id' => $data->templateid]);
 
-        // TODO WP-1997 For now, we only restore issues if is same site, template exists and same issue code does not exist.
+        // Known limitation (WP-1997): issues are restored only on the same site, when the template exists
+        // and the issue code does not.
         if ($this->task->is_samesite() && $templatefound && !$codefound) {
             $oldid = $data->id;
             $data->courseid = $this->get_courseid();
