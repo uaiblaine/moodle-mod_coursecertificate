@@ -34,4 +34,4 @@ $PAGE->set_url('/mod/coursecertificate/preview.php', ['id' => $id]);
 
 $template = \mod_coursecertificate\helper::get_preview_template($cm);
 
-$template->generate_pdf(true);
+$template->generate_pdf(true, \mod_coursecertificate\helper::get_preview_issue($course));

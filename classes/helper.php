@@ -193,6 +193,24 @@ class helper {
      * @return array
      */
     public static function get_issue_data(\stdClass $course, \stdClass $user): array {
+        $issuedata = self::get_course_data($course) + self::get_learner_data($course, $user);
+        // Add course custom fields data.
+        $handler = \core_course\customfield\course_handler::create();
+        foreach ($handler->get_instance_data($course->id, true) as $data) {
+            $issuedata['coursecustomfield_' . $data->get_field()->get('shortname')] = $data->export_value();
+        }
+
+        return $issuedata;
+    }
+
+    /**
+     * The issue data of one learner in the course: their completion date and course grade.
+     *
+     * @param \stdClass $course
+     * @param \stdClass $user
+     * @return array keyed as the certificate fields, empty strings when the course has none for them
+     */
+    protected static function get_learner_data(\stdClass $course, \stdClass $user): array {
         global $DB;
 
         // Get user course completion date.
@@ -209,20 +227,65 @@ class helper {
             $gradestr = $grade->str_grade;
         }
 
-        $issuedata = [
+        return [
+            'coursecompletiondate' => $completiondate,
+            'coursegrade' => $gradestr ?? '',
+        ];
+    }
+
+    /**
+     * The issue data that is the same for every learner of the course.
+     *
+     * @param \stdClass $course
+     * @return array id, short and full names and URL of the course, keyed as the certificate fields
+     */
+    protected static function get_course_data(\stdClass $course): array {
+        return [
             'courseid' => $course->id,
             'courseshortname' => $course->shortname,
             'coursefullname' => $course->fullname,
             'courseurl' => course_get_url($course)->out(),
-            'coursecompletiondate' => $completiondate,
-            'coursegrade' => $gradestr ?? '',
         ];
-        // Add course custom fields data.
+    }
+
+    /**
+     * An issue that is never saved, for the preview of the certificate an activity issues.
+     *
+     * It carries what an issue to the viewer would carry: the course's names, URL and custom fields, and
+     * the viewer's own completion date and grade (empty for a teacher with neither), so the preview shows
+     * this course and this person instead of placeholders; the user fields already read the viewer. A
+     * course custom field is carried only when core would show it to the viewer, by its visibility
+     * setting or in the course's edit form; the others keep their preview value.
+     *
+     * The viewer is the current user: core's visibility rules for course custom fields read no other.
+     *
+     * @param \stdClass $course the course of the activity
+     * @return \stdClass the issue to pass to {@see template::generate_pdf()} with `$preview` true
+     */
+    public static function get_preview_issue(\stdClass $course): \stdClass {
+        global $USER;
+
+        $issuedata = self::get_course_data($course) + self::get_learner_data($course, $USER);
         $handler = \core_course\customfield\course_handler::create();
+        // Core's course form shows a field to whoever may update the course and edit the field;
+        // can_edit() alone answers only for the field's lock.
+        $canupdate = has_capability('moodle/course:update', \context_course::instance($course->id));
         foreach ($handler->get_instance_data($course->id, true) as $data) {
-            $issuedata['coursecustomfield_' . $data->get_field()->get('shortname')] = $data->export_value();
+            $field = $data->get_field();
+            $shown = $handler->can_view($field, (int) $course->id)
+                || ($canupdate && $handler->can_edit($field, (int) $course->id));
+            if (!$shown) {
+                continue;
+            }
+            $issuedata['coursecustomfield_' . $field->get('shortname')] = $data->export_value();
         }
 
-        return $issuedata;
+        return (object) [
+            'id' => 0,
+            'userid' => $USER->id,
+            'courseid' => $course->id,
+            'component' => 'mod_coursecertificate',
+            'data' => json_encode($issuedata),
+        ];
     }
 }
