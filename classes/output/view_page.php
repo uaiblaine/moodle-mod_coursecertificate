@@ -113,7 +113,7 @@ class view_page implements renderable, templatable {
         $groupid = (int) groups_get_activity_group($this->cm, true);
 
         // View certificate issue PDF if user can not manage, can receive issues and activity template is correct.
-        // TODO WP-3032 bug - if user can view all and receive at the same time they never receive certificate.
+        // Known bug (WP-3032): a user who can both view all issues and receive one never receives a certificate.
         if (!$this->canviewall && $this->canreceiveissues && $this->certificate->template != 0) {
             // View certificate PDF only if activity has a template.
             // Issue certificate to the user if they don't have one or retrieve the issued certificate.
