@@ -189,6 +189,34 @@ final class helper_test extends advanced_testcase {
         $this->assertEquals('10.00', $issuedata['coursegrade']);
     }
 
+    /**
+     * A hidden course total reaches the certificate only of a learner core would show it to.
+     */
+    public function test_get_issue_data_hidden_course_grade(): void {
+        global $DB;
+        $course = $this->getDataGenerator()->create_course();
+        $user = $this->getDataGenerator()->create_and_enrol($course);
+        $assign = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $gradeitem = \grade_item::fetch(['itemtype' => 'mod', 'itemmodule' => 'assign', 'iteminstance' => $assign->id,
+            'courseid' => $course->id, ]);
+        $gradeitem->update_final_grade($user->id, 10, 'gradebook');
+        $courseitem = \grade_item::fetch_course_item($course->id);
+
+        // Control: a visible course total is printed.
+        $this->assertSame('10.00', \mod_coursecertificate\helper::get_issue_data($course, $user)['coursegrade']);
+
+        // The learner's grade report hides it, so does the certificate.
+        $courseitem->set_hidden(1);
+        $context = \context_course::instance($course->id);
+        $this->assertFalse(has_capability('moodle/grade:viewhidden', $context, $user));
+        $this->assertSame('', \mod_coursecertificate\helper::get_issue_data($course, $user)['coursegrade']);
+
+        // A learner allowed to see hidden grades still gets it.
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST);
+        assign_capability('moodle/grade:viewhidden', CAP_ALLOW, $roleid, $context);
+        $this->assertSame('10.00', \mod_coursecertificate\helper::get_issue_data($course, $user)['coursegrade']);
+    }
+
     public function test_get_user_certificate(): void {
         $this->resetAfterTest();
 
