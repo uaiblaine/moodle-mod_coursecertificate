@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+### Security
+- The Moodle App views no longer put text people write into the template source the app compiles as an Angular
+  template: group names, the intro and the issued users' names (a group named with an interpolation was evaluated, and
+  a name with a quote broke out of the string of an expression). They travel as data and the details page reads the
+  issue by its id under the list's group rule instead of printing the app's posted name and email
 ### Fixed
 - Security: the Moodle App's activity view lists only the groups the reader may see. It took the group the app
   posted, and "all participants" (0) listed every group's certificates to a teacher limited to their own groups
