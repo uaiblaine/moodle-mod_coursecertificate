@@ -190,6 +190,24 @@ final class helper_test extends advanced_testcase {
     }
 
     /**
+     * The completion date an issue keeps is written in the site's time zone, whoever issues.
+     */
+    public function test_get_issue_data_completion_date_uses_the_site_time_zone(): void {
+        set_config('timezone', 'America/Sao_Paulo');
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $user = $this->getDataGenerator()->create_and_enrol($course);
+        // Half an hour before midnight of 10 March in Sao Paulo, already 11 March for who issues.
+        $time = (new \DateTime('2026-03-10 23:30', new \DateTimeZone('America/Sao_Paulo')))->getTimestamp();
+        (new \completion_completion(['course' => $course->id, 'userid' => $user->id]))->mark_complete($time);
+        $this->setUser($this->getDataGenerator()->create_user(['timezone' => 'Asia/Tokyo']));
+        $this->assertStringStartsWith('11', userdate($time, get_string('strftimedatefullshort')));
+
+        $data = \mod_coursecertificate\helper::get_issue_data($course, $user);
+
+        $this->assertStringStartsWith('10', $data['coursecompletiondate']);
+    }
+
+    /**
      * A hidden course total reaches the certificate only of a learner core would show it to.
      */
     public function test_get_issue_data_hidden_course_grade(): void {
