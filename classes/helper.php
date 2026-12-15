@@ -219,7 +219,10 @@ class helper {
             'timecompleted',
             ['course' => $course->id, 'userid' => $user->id]
         );
-        $completiondate = $result ? userdate($result, get_string('strftimedatefullshort')) : '';
+        // In the site's time zone: the issue keeps this text, whoever or whatever issues.
+        $completiondate = $result
+            ? userdate($result, get_string('strftimedatefullshort'), \core_date::get_server_timezone())
+            : '';
 
         // Get user course grade. A hidden course total (the item, or this grade, hidden now or until a date)
         // is printed only for a learner core would show it to, as the grader report and the user report do.

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+### Fixed
+- The course completion date stored with an issue is written in the site's time zone; it was in the time zone of
+  whoever or whatever issued the certificate
 ### Added
 - "Preview certificate" button on the activity page, for users who are shown the activity's report
   (`mod/coursecertificate:viewreport` and a certificate capability in the course): it opens the template as a PDF
