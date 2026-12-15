@@ -19,35 +19,36 @@
 
     Template for showing list of certificate issues in the mobile app.
 
+    Nothing a user, teacher or administrator writes is printed here: the Moodle App compiles this file as an Angular
+    template, so such text (group names, the intro, the issued users' names) travels in otherdata and is read through
+    CONTENT_OTHERDATA, keyed by id. Only integers and server-built URLs are printed.
+
     Example context (json):
     {
-        "cmid": "1",
-        "certificate": {
-            "id": "1",
-            "course": "1",
-            "name": "Certificate example",
-            "intro": "This is the certificate description."
-        },
-        "showreport": "true",
-        "hasissues": "true",
-        "issues": [
+        "cmid": 1,
+        "courseid": 1,
+        "showreport": true,
+        "showgroups": true,
+        "groups": [
             {
-                "fullname": "Test User",
-                "email": "user@test.com",
-                "status": "1",
-                "statusstring": "Valid",
-                "timecreated": "3 December 2021, 2:16 PM",
-                "expires": "Never",
-                "code": "9448292828AU",
-                "previewurl": "http://test.com/admin/tool/certificate/view.php?code=9448292828AU",
-                "verifyurl": "http://test.com/admin/tool/certificate/index.php?code=9448292828AU"
+                "id": 0
+            },
+            {
+                "id": 7
             }
         ],
-        "showissue": "false"
+        "hasissues": true,
+        "issues": [
+            {
+                "issueid": 5,
+                "status": 1
+            }
+        ],
+        "showissue": false
     }
 }}
 {{=<% %>=}}
-<core-course-module-description description="<% certificate.intro %>" component="mod_coursecertificate" componentId="<% cmid %>"></core-course-module-description>
+<core-course-module-description [description]="CONTENT_OTHERDATA.intro.text" component="mod_coursecertificate" componentId="<% cmid %>"></core-course-module-description>
 <%#showreport%>
 <ion-list>
     <ion-list-header>
@@ -55,9 +56,9 @@
     </ion-list-header>
     <%#showgroups%>
     <ion-item>
-        <ion-select [(ngModel)]="CONTENT_OTHERDATA.group" name="group" (ionChange)="updateContent({cmid: '<% cmid %>', courseid: '<% certificate.course %>', group: CONTENT_OTHERDATA.group})" interface="popover">
+        <ion-select [(ngModel)]="CONTENT_OTHERDATA.group" name="group" (ionChange)="updateContent({cmid: <% cmid %>, courseid: <% courseid %>, group: CONTENT_OTHERDATA.group})" interface="popover">
             <%#groups%>
-            <ion-select-option [value]="<% id %>"><% name %></ion-select-option>
+            <ion-select-option [value]="<% id %>">{{ CONTENT_OTHERDATA.groups['<% id %>'] }}</ion-select-option>
             <%/groups%>
         </ion-select>
     </ion-item>
@@ -65,22 +66,13 @@
     <%#hasissues%>
         <%#issues%>
             <ion-item button title="" class="ion-text-wrap" core-site-plugins-new-content component="mod_coursecertificate" method="mobile_issue_details"
-                      [args]="{
-                        fullname: '<% fullname %>',
-                        email: '<% email %>',
-                        statusstring: '<% statusstring %>',
-                        timecreated: '<% timecreated %>',
-                        expires: '<% expires %>',
-                        code: '<% code %>',
-                        previewurl: '<% previewurl %>',
-                        verifyurl: '<% verifyurl %>'
-                      }">
+                      [args]="{ cmid: <% cmid %>, courseid: <% courseid %>, group: CONTENT_OTHERDATA.group, issueid: <% issueid %> }">
                 <ion-label>
                     <ion-row>
-                        <h2><% fullname %></h2>
+                        <h2>{{ CONTENT_OTHERDATA.issues['<% issueid %>'].fullname }}</h2>
                     </ion-row>
                     <ion-row>
-                        <ion-note><% timecreated %></ion-note>
+                        <ion-note>{{ CONTENT_OTHERDATA.issues['<% issueid %>'].timecreated }}</ion-note>
                     </ion-row>
                 </ion-label>
                 <%#status%>
