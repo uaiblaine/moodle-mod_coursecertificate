@@ -92,6 +92,77 @@ final class mobile_test extends advanced_testcase {
     }
 
     /**
+     * Under separate groups a teacher without access to all groups lists only their group's issues, whatever group
+     * the app posts.
+     */
+    public function test_mobile_certificate_view_keeps_a_teacher_in_their_groups(): void {
+        global $DB;
+        [$course, $coursecertificate, $cm, $template] = $this->create_activity();
+        $DB->set_field('course_modules', 'groupmode', SEPARATEGROUPS, ['id' => $cm->id]);
+        rebuild_course_cache($course->id, true);
+        $cm = get_fast_modinfo($course)->get_cm($cm->id);
+        $own = $this->getDataGenerator()->create_group(['courseid' => $course->id]);
+        $foreign = $this->getDataGenerator()->create_group(['courseid' => $course->id]);
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'teacher');
+        $mate = $this->getDataGenerator()->create_and_enrol($course);
+        $stranger = $this->getDataGenerator()->create_and_enrol($course);
+        $this->getDataGenerator()->create_group_member(['groupid' => $own->id, 'userid' => $teacher->id]);
+        $this->getDataGenerator()->create_group_member(['groupid' => $own->id, 'userid' => $mate->id]);
+        $this->getDataGenerator()->create_group_member(['groupid' => $foreign->id, 'userid' => $stranger->id]);
+        $template->issue_certificate($mate->id, null, [], 'mod_coursecertificate', $course->id);
+        $template->issue_certificate($stranger->id, null, [], 'mod_coursecertificate', $course->id);
+        $this->setUser($teacher);
+        $context = \context_module::instance($cm->id);
+        // The convenient fact: the teacher may read the activity's report, but not every group.
+        $this->assertTrue(has_capability('tool/certificate:viewallcertificates', $context)
+            || has_capability('mod/coursecertificate:viewreport', $context));
+        $this->assertFalse(has_capability('moodle/site:accessallgroups', $context));
+
+        foreach ([0, (int) $foreign->id] as $posted) {
+            $result = mobile::mobile_certificate_view(['cmid' => $cm->id, 'courseid' => $course->id, 'group' => $posted]);
+            $html = $result['templates'][0]['html'];
+            $this->assertStringNotContainsString(fullname($stranger), $html, 'Posted group ' . $posted);
+            // Control in the same request: the teacher's own group is listed.
+            $this->assertStringContainsString(fullname($mate), $html);
+            $this->assertSame((int) $own->id, $result['otherdata']['group']);
+        }
+    }
+
+    /**
+     * A role with the activity's report capability alone is refused before any issue is listed, as on the web page.
+     *
+     * The app's view builds the web page first ({@see \mod_coursecertificate\output\view_page}), whose report asks the
+     * certificate tool's right in the course: no guard of the app's own is needed for it.
+     */
+    public function test_mobile_certificate_view_needs_the_certificate_tool_right(): void {
+        [$course, , $cm, $template] = $this->create_activity();
+        $learner = $this->getDataGenerator()->create_and_enrol($course);
+        $template->issue_certificate($learner->id, null, [], 'mod_coursecertificate', $course->id);
+        $coursecontext = \context_course::instance($course->id);
+        $roleid = create_role('Report reader', 'reportreader', '');
+        assign_capability('mod/coursecertificate:view', CAP_ALLOW, $roleid, $coursecontext->id);
+        assign_capability('mod/coursecertificate:viewreport', CAP_ALLOW, $roleid, $coursecontext->id);
+        $reader = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        role_assign($roleid, $reader->id, $coursecontext->id);
+        $this->setUser($reader);
+        // The convenient fact: the reader holds the activity's report capability.
+        $this->assertTrue(has_capability('mod/coursecertificate:viewreport', \context_module::instance($cm->id)));
+
+        try {
+            mobile::mobile_certificate_view(['cmid' => $cm->id, 'courseid' => $course->id]);
+            $this->fail('The report was built for a reader without the certificate tool\'s right');
+        } catch (\core_reportbuilder\exception\report_access_exception $e) {
+            $this->assertInstanceOf(\core_reportbuilder\exception\report_access_exception::class, $e);
+        }
+
+        // Control: with the certificate tool's right in the course, the same request lists the issue.
+        assign_capability('tool/certificate:viewallcertificates', CAP_ALLOW, $roleid, $coursecontext->id);
+        accesslib_clear_all_caches_for_unit_testing();
+        $html = mobile::mobile_certificate_view(['cmid' => $cm->id, 'courseid' => $course->id])['templates'][0]['html'];
+        $this->assertStringContainsString(fullname($learner), $html);
+    }
+
+    /**
      * The student view issues the certificate on first view and links its file.
      */
     public function test_mobile_certificate_view_student(): void {
