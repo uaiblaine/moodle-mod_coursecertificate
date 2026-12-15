@@ -64,13 +64,22 @@ class mobile {
         // Handle groups.
         $groups = [];
         $groupid = !empty($args->group) ? (int) $args->group : 0;
+        $groupallowed = true;
         if ($groupmode = groups_get_activity_groupmode($cm)) {
+            // The app posts the group, and 0 reads every group: a reader limited to their own groups gets the web
+            // page's rule ({@see \mod_coursecertificate\permission::can_view_issues()}), falling back to the first
+            // group they may see.
+            if (!\mod_coursecertificate\permission::can_view_issues($context, $groupid)) {
+                $allowed = array_keys(groups_get_activity_allowed_groups($cm));
+                $groupid = (int) ($allowed[0] ?? 0);
+                $groupallowed = $allowed && \mod_coursecertificate\permission::can_view_issues($context, $groupid);
+            }
             $groups = self::get_groups_options($cm, $groupmode, $groupid);
         }
 
         // If 'showreport' (user can see report), get issues information.
         $issues = [];
-        if ($certificatedata['showreport']) {
+        if ($certificatedata['showreport'] && $groupallowed) {
             $issuesrecords = certificate::get_issues_for_course(
                 $certificate->template,
                 $certificate->course,
