@@ -50,7 +50,8 @@ class issue_certificates_task extends \core\task\scheduled_task {
      * Execute.
      *
      * What fails is traced and the rest goes on: one certificate that cannot be drawn must not hold back the other
-     * courses. The run then ends as failed, so that core records it and tries again.
+     * courses. The run then ends as failed, so that core records it. A certificate that failed before it was recorded is
+     * issued by a later run; one that failed afterwards is finished by {@see finish_issue_task}.
      *
      * @throws \moodle_exception when something failed
      */

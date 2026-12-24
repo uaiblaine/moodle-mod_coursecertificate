@@ -336,26 +336,39 @@ final class issue_certificates_task_test extends advanced_testcase {
     }
 
     /**
-     * A certificate that fails stops neither the next user nor the next course, and the run is recorded as failed.
+     * Runs something while the first certificates it stores fail, as with a full disk.
+     *
+     * @param int $failures how many fail
+     * @param callable $run
+     * @return mixed what $run returns
      */
-    public function test_a_failure_does_not_stop_the_other_certificates(): void {
-        global $CFG, $DB;
+    protected function with_failing_certificates(int $failures, callable $run) {
+        global $CFG;
         require_once(__DIR__ . '/fixtures/failing_file_system.php');
 
-        [$first, $students] = $this->create_automatic_activity(2);
-        [, $others] = $this->create_automatic_activity(1);
-        $this->preventResetByRollback();
-        $sink = $this->redirectMessages();
         $CFG->alternative_file_system_class = failing_file_system::class;
         get_file_storage(true);
-        failing_file_system::$failures = 1;
+        failing_file_system::$failures = $failures;
         try {
-            [$error, $output] = $this->run_task();
+            return $run();
         } finally {
             failing_file_system::$failures = 0;
             unset($CFG->alternative_file_system_class);
             get_file_storage(true);
         }
+    }
+
+    /**
+     * A certificate that fails stops neither the next user nor the next course, and the run is recorded as failed.
+     */
+    public function test_a_failure_does_not_stop_the_other_certificates(): void {
+        global $DB;
+
+        [$first, $students] = $this->create_automatic_activity(2);
+        [, $others] = $this->create_automatic_activity(1);
+        $this->preventResetByRollback();
+        $sink = $this->redirectMessages();
+        [$error, $output] = $this->with_failing_certificates(1, fn() => $this->run_task());
 
         $issued = $DB->get_fieldset_select('tool_certificate_issues', 'userid', '1 = 1');
         $this->assertEqualsCanonicalizing(array_merge($students, $others), array_map('intval', $issued));
@@ -372,6 +385,94 @@ final class issue_certificates_task_test extends advanced_testcase {
         [$error] = $this->run_task();
         $this->assertNull($error);
         $this->assertTrue($DB->record_exists('tool_certificate_issues', ['userid' => $more[0]]));
+    }
+
+    /**
+     * Everybody whose certificate failed gets it, with its message, once the cause is gone, and nobody gets it twice.
+     */
+    public function test_every_certificate_that_failed_is_sent_after_the_repair(): void {
+        global $DB;
+
+        [, $students] = $this->create_automatic_activity(4);
+        [, $others] = $this->create_automatic_activity(1);
+        $this->preventResetByRollback();
+        $sink = $this->redirectMessages();
+        $sent = fn(): array => array_map(fn(\stdClass $message): int => (int) $message->useridto, $sink->get_messages());
+        $files = fn(): int => $DB->count_records_select(
+            'files',
+            "component = 'tool_certificate' AND filearea = 'issues' AND filename <> '.'"
+        );
+
+        // The disk stays full for the whole run.
+        $this->with_failing_certificates(5, function (): void {
+            [$error] = $this->run_task();
+            $this->assertEquals(5, $error->a);
+        });
+        $this->assertSame([], $sent());
+        $this->assertSame(0, $files());
+        $this->assertCount(5, \core\task\manager::get_adhoc_tasks(task\finish_issue_task::class));
+
+        // One was revoked meanwhile, a manager had another one drawn and sent, and one belongs to a suspended account.
+        $DB->set_field('user', 'suspended', 1, ['id' => $students[3]]);
+        $issues = $DB->get_records('tool_certificate_issues', null, '', 'userid, id, templateid');
+        \tool_certificate\template::instance($issues[$students[0]]->templateid)->revoke_issue($issues[$students[0]]->id);
+        \tool_certificate\template::instance($issues[$students[1]]->templateid)->create_issue_file(
+            $DB->get_record('tool_certificate_issues', ['id' => $issues[$students[1]]->id]),
+            true,
+            true
+        );
+        $this->assertSame([$students[1]], $sent());
+
+        // The next run issues only to the one who has no certificate any more; the retries finish the rest.
+        [$error] = $this->run_task();
+        $this->assertNull($error);
+        $this->assertSame([$students[1], $students[0]], $sent());
+        $sink->clear();
+        $this->expectOutputRegex('/finished certificate issue/');
+        $this->runAdhocTasks(task\finish_issue_task::class);
+        $this->assertEqualsCanonicalizing([$students[2], $others[0]], $sent());
+        $this->assertSame(4, $files());
+        $unsent = $DB->get_fieldset_select('tool_certificate_issues', 'userid', 'emailed = 0');
+        $this->assertSame([$students[3]], array_map('intval', $unsent));
+        $this->assertSame([], \core\task\manager::get_adhoc_tasks(task\finish_issue_task::class));
+    }
+
+    /**
+     * A certificate that fails when the student opens the activity is finished later too, and one that does not is not.
+     */
+    public function test_a_certificate_that_failed_on_the_page_is_sent_after_the_repair(): void {
+        global $DB;
+
+        [$activity, $students] = $this->create_automatic_activity(2);
+        $this->preventResetByRollback();
+        $sink = $this->redirectMessages();
+        $issue = fn(int $userid): int => helper::issue_certificate($DB->get_record('user', ['id' => $userid]), $activity);
+
+        try {
+            $this->with_failing_certificates(1, fn() => $issue($students[0]));
+            $this->fail('The page is told that the certificate failed');
+        } catch (\moodle_exception $e) {
+            $this->assertStringContainsString('disk full', $e->getMessage());
+        }
+        $issue($students[1]);
+        $this->assertCount(1, $sink->get_messages());
+        $sink->clear();
+
+        // A retry that fails too ends as failed, which is what makes core try again.
+        try {
+            $this->with_failing_certificates(1, fn() => $this->runAdhocTasks(task\finish_issue_task::class));
+            $this->fail('Core is told that the retry failed');
+        } catch (\moodle_exception $e) {
+            $this->assertStringContainsString('disk full', $e->getMessage());
+        }
+        $this->assertSame([], $sink->get_messages());
+
+        $this->assertCount(1, \core\task\manager::get_adhoc_tasks(task\finish_issue_task::class));
+        $this->expectOutputRegex('/finished certificate issue/');
+        $this->runAdhocTasks(task\finish_issue_task::class);
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertEquals($students[0], reset($messages)->useridto);
     }
 
     /**

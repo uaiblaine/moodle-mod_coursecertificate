@@ -82,6 +82,7 @@ $string['previewcoursefullname'] = 'Course full name';
 $string['previewcourseshortname'] = 'Course short name';
 $string['privacy:metadata'] = 'The course certificate activity does not store personal data.';
 $string['selecttemplatewarning'] = 'Once this activity issues at least one certificate, this field will be locked and will no longer be editable.';
+$string['taskfinishissue'] = 'Finish a certificate that could not be drawn or sent';
 $string['taskissuecertificates'] = 'Issue course certificates';
 $string['template'] = 'Template';
 

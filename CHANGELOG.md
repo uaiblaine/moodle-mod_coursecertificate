@@ -13,6 +13,10 @@
 - The scheduled task goes on after a certificate that fails (one that cannot be drawn, a lock that times out, an access
   restriction that cannot be read): the failure stopped the run, and the other courses got no certificate until later
   runs had passed over its users. Each failure is written to the task log with its reason, and the run ends as failed
+- A certificate that is recorded and then cannot be drawn or sent (a full disk, a broken template) reaches the student
+  with its message once the cause is gone: each one is queued and core tries it again, later each time, for about a day
+  and a half. Until now nothing issued it again, so the student was never told. It covers the scheduled task and the
+  activity page
 - An issue that fails before it is recorded releases its lock at once
 - The course completion date stored with an issue is written in the site's time zone; it was in the time zone of
   whoever or whatever issued the certificate

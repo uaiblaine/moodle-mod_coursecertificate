@@ -134,6 +134,8 @@ class helper {
     /**
      * Issue a course certificate to the user if they don't already have one
      *
+     * A certificate that is recorded and then fails is finished by {@see task\finish_issue_task}; the failure is thrown.
+     *
      * @param \stdClass $user
      * @param \stdClass $coursecertificate
      * @param \stdClass|null $course course record, if known (to save on retrieving one)
@@ -167,6 +169,13 @@ class helper {
                 $coursecertificate->expirydateoffset
             );
             return $template->issue_certificate($user->id, $expirydate, $issuedata, 'mod_coursecertificate', $course->id, $lock);
+        } catch (\Throwable $e) {
+            // Recorded, but not drawn or not sent: nobody would issue it again, so it is finished later.
+            $issue = self::get_user_certificate($user->id, $coursecertificate->course, $coursecertificate->template);
+            if ($issue && !$issue->emailed) {
+                task\finish_issue_task::queue((int) $issue->id);
+            }
+            throw $e;
         } finally {
             // The template releases it as soon as the row is there, before it draws; a second release does nothing.
             $lock->release();
