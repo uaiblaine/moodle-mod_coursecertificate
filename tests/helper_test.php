@@ -310,4 +310,17 @@ final class helper_test extends advanced_testcase {
         // Try to issue a user a certificate again - no certificate will be issued.
         $this->assertEmpty(helper::issue_certificate($user1, $mod));
     }
+
+    /**
+     * An issue that fails before its row is written releases its lock, and tells its own reason.
+     */
+    public function test_a_failed_issue_releases_the_lock(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $record = (object) ['id' => 1, 'course' => -1, 'template' => 1];
+
+        // PHPUnit and developer debugging answer a lock left behind with an exception of their own.
+        $this->expectException(\dml_missing_record_exception::class);
+        helper::issue_certificate($user, $record);
+    }
 }

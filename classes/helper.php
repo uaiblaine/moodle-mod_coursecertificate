@@ -152,21 +152,25 @@ class helper {
             throw new \moodle_exception('locktimeout');
         }
 
-        if (self::get_user_certificate($user->id, $coursecertificate->course, $coursecertificate->template)) {
-            // If user already has a certificate - do not issue a new one.
-            $lock->release();
-            return 0;
-        }
+        try {
+            if (self::get_user_certificate($user->id, $coursecertificate->course, $coursecertificate->template)) {
+                // If user already has a certificate - do not issue a new one.
+                return 0;
+            }
 
-        $course = $course ?? get_course($coursecertificate->course);
-        $template = $template ?? template::instance($coursecertificate->template);
-        $issuedata = self::get_issue_data($course, $user);
-        $expirydate = certificate::calculate_expirydate(
-            $coursecertificate->expirydatetype,
-            $coursecertificate->expirydateoffset,
-            $coursecertificate->expirydateoffset
-        );
-        return $template->issue_certificate($user->id, $expirydate, $issuedata, 'mod_coursecertificate', $course->id, $lock);
+            $course = $course ?? get_course($coursecertificate->course);
+            $template = $template ?? template::instance($coursecertificate->template);
+            $issuedata = self::get_issue_data($course, $user);
+            $expirydate = certificate::calculate_expirydate(
+                $coursecertificate->expirydatetype,
+                $coursecertificate->expirydateoffset,
+                $coursecertificate->expirydateoffset
+            );
+            return $template->issue_certificate($user->id, $expirydate, $issuedata, 'mod_coursecertificate', $course->id, $lock);
+        } finally {
+            // The template releases it as soon as the row is there, before it draws; a second release does nothing.
+            $lock->release();
+        }
     }
 
     /**

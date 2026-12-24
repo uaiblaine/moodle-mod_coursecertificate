@@ -10,6 +10,10 @@
 - Security: the Moodle App's activity view lists only the groups the reader may see. It took the group the app
   posted, and "all participants" (0) listed every group's certificates to a teacher limited to their own groups
   under separate groups; it now applies the web report's rule and falls back to the first group the reader may see
+- The scheduled task goes on after a certificate that fails (one that cannot be drawn, a lock that times out, an access
+  restriction that cannot be read): the failure stopped the run, and the other courses got no certificate until later
+  runs had passed over its users. Each failure is written to the task log with its reason, and the run ends as failed
+- An issue that fails before it is recorded releases its lock at once
 - The course completion date stored with an issue is written in the site's time zone; it was in the time zone of
   whoever or whatever issued the certificate
 ### Added

@@ -48,49 +48,90 @@ class issue_certificates_task extends \core\task\scheduled_task {
 
     /**
      * Execute.
+     *
+     * What fails is traced and the rest goes on: one certificate that cannot be drawn must not hold back the other
+     * courses. The run then ends as failed, so that core records it and tries again.
+     *
+     * @throws \moodle_exception when something failed
      */
     public function execute() {
+        $failed = 0;
+        foreach ($this->get_coursecertificates() as $coursecertificate) {
+            try {
+                $failed += $this->issue_certificates($coursecertificate);
+            } catch (\Throwable $e) {
+                $failed++;
+                mtrace("... failed coursecertificate $coursecertificate->id: " . $this->get_reason($e));
+            }
+        }
+        if ($failed) {
+            throw new \moodle_exception('errorissuesfailed', 'coursecertificate', '', $failed);
+        }
+    }
+
+    /**
+     * Issue the certificates one activity still has to issue.
+     *
+     * @param \stdClass $coursecertificate
+     * @return int how many failed
+     */
+    protected function issue_certificates(\stdClass $coursecertificate): int {
         global $DB;
 
-        $coursecertificates = $this->get_coursecertificates();
-        foreach ($coursecertificates as $coursecertificate) {
-            $templaterecord = $DB->get_record(
-                \tool_certificate\persistent\template::TABLE,
-                ['id' => $coursecertificate->template]
+        $templaterecord = $DB->get_record(
+            \tool_certificate\persistent\template::TABLE,
+            ['id' => $coursecertificate->template]
+        );
+        if (!$templaterecord) {
+            // Skip coursecertificate template not found anymore.
+            return 0;
+        }
+
+        try {
+            [$course, $cm] = get_course_and_cm_from_instance(
+                $coursecertificate->id,
+                'coursecertificate',
+                $coursecertificate->course
             );
-            if (!$templaterecord) {
-                // Skip coursecertificate template not found anymore.
-                continue;
-            }
+        } catch (\moodle_exception $e) {
+            // Skip if $cm or $course not found anymore in DB.
+            return 0;
+        }
 
+        if (!$cm->visible) {
+            // Skip coursecertificate modules not visible.
+            return 0;
+        }
+
+        $template = \tool_certificate\template::instance(0, $templaterecord);
+
+        // Get all the users with requirements that had not been issued.
+        $users = helper::get_users_to_issue($coursecertificate, $cm);
+
+        // Issue the certificate.
+        $failed = 0;
+        foreach ($users as $user) {
             try {
-                [$course, $cm] = get_course_and_cm_from_instance(
-                    $coursecertificate->id,
-                    'coursecertificate',
-                    $coursecertificate->course
-                );
-            } catch (\moodle_exception $e) {
-                // Skip if $cm or $course not found anymore in DB.
-                continue;
-            }
-
-            if (!$cm->visible) {
-                // Skip coursecertificate modules not visible.
-                continue;
-            }
-
-            $template = \tool_certificate\template::instance(0, $templaterecord);
-
-            // Get all the users with requirements that had not been issued.
-            $users = helper::get_users_to_issue($coursecertificate, $cm);
-
-            // Issue the certificate.
-            foreach ($users as $user) {
                 if (helper::issue_certificate($user, $coursecertificate, $course, $template)) {
                     mtrace("... issued coursecertificate $coursecertificate->id for user $user->id on course $course->id");
                 }
+            } catch (\Throwable $e) {
+                $failed++;
+                mtrace("... failed coursecertificate $coursecertificate->id for user $user->id on course $course->id: " .
+                    $this->get_reason($e));
             }
         }
+        return $failed;
+    }
+
+    /**
+     * Why something failed, for the task log.
+     *
+     * @param \Throwable $e
+     * @return string the message, with the debug information of a Moodle exception
+     */
+    protected function get_reason(\Throwable $e): string {
+        return $e->getMessage() . (empty($e->debuginfo) ? '' : ' (' . $e->debuginfo . ')');
     }
 
     /**
