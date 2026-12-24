@@ -134,6 +134,8 @@ class helper {
     /**
      * Issue a course certificate to the user if they don't already have one
      *
+     * A certificate that is recorded and then fails is finished by {@see task\finish_issue_task}; the failure is thrown.
+     *
      * @param \stdClass $user
      * @param \stdClass $coursecertificate
      * @param \stdClass|null $course course record, if known (to save on retrieving one)
@@ -152,21 +154,32 @@ class helper {
             throw new \moodle_exception('locktimeout');
         }
 
-        if (self::get_user_certificate($user->id, $coursecertificate->course, $coursecertificate->template)) {
-            // If user already has a certificate - do not issue a new one.
-            $lock->release();
-            return 0;
-        }
+        try {
+            if (self::get_user_certificate($user->id, $coursecertificate->course, $coursecertificate->template)) {
+                // If user already has a certificate - do not issue a new one.
+                return 0;
+            }
 
-        $course = $course ?? get_course($coursecertificate->course);
-        $template = $template ?? template::instance($coursecertificate->template);
-        $issuedata = self::get_issue_data($course, $user);
-        $expirydate = certificate::calculate_expirydate(
-            $coursecertificate->expirydatetype,
-            $coursecertificate->expirydateoffset,
-            $coursecertificate->expirydateoffset
-        );
-        return $template->issue_certificate($user->id, $expirydate, $issuedata, 'mod_coursecertificate', $course->id, $lock);
+            $course = $course ?? get_course($coursecertificate->course);
+            $template = $template ?? template::instance($coursecertificate->template);
+            $issuedata = self::get_issue_data($course, $user);
+            $expirydate = certificate::calculate_expirydate(
+                $coursecertificate->expirydatetype,
+                $coursecertificate->expirydateoffset,
+                $coursecertificate->expirydateoffset
+            );
+            return $template->issue_certificate($user->id, $expirydate, $issuedata, 'mod_coursecertificate', $course->id, $lock);
+        } catch (\Throwable $e) {
+            // Recorded, but not drawn or not sent: nobody would issue it again, so it is finished later.
+            $issue = self::get_user_certificate($user->id, $coursecertificate->course, $coursecertificate->template);
+            if ($issue && !$issue->emailed) {
+                task\finish_issue_task::queue((int) $issue->id);
+            }
+            throw $e;
+        } finally {
+            // The template releases it as soon as the row is there, before it draws; a second release does nothing.
+            $lock->release();
+        }
     }
 
     /**

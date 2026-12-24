@@ -27,4 +27,6 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['errorissuesfailed'] = 'Falhas ao emitir certificados de curso: {$a}. O log da tarefa traz o motivo de cada uma.';
 $string['previewcertificate'] = 'Pré-visualizar certificado';
+$string['taskfinishissue'] = 'Concluir um certificado que não pôde ser gerado ou enviado';

@@ -53,6 +53,7 @@ $string['disableautomaticsend'] = 'Students will no longer automatically receive
 $string['enableautomaticsendpopup'] = 'All students will automatically receive a PDF copy of the certificate as soon as they meet this activity\'s access restrictions.<br/><br/>
 Students who already meet these access restrictions but haven\'t accessed this activity yet will immediately receive their copy as well.<br/><br/>
 Students who have already accessed this activity will not receive the certificate again.';
+$string['errorissuesfailed'] = 'Failures while issuing course certificates: {$a}. The task log has the reason of each.';
 $string['expirydate'] = 'Expiry date';
 $string['filterswarning'] = 'Filters defined in the activity context are only used for the activity title and description.';
 $string['filterswarninglist'] = 'Only filter(s) "{$a->list}" will be used when generating certificate PDF files and only if they are enabled on the <a href="{$a->link}">course level</a>.';
@@ -81,6 +82,7 @@ $string['previewcoursefullname'] = 'Course full name';
 $string['previewcourseshortname'] = 'Course short name';
 $string['privacy:metadata'] = 'The course certificate activity does not store personal data.';
 $string['selecttemplatewarning'] = 'Once this activity issues at least one certificate, this field will be locked and will no longer be editable.';
+$string['taskfinishissue'] = 'Finish a certificate that could not be drawn or sent';
 $string['taskissuecertificates'] = 'Issue course certificates';
 $string['template'] = 'Template';
 
